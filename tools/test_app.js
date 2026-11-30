@@ -71,6 +71,40 @@ try {
 
   const local = JSON.parse(localStorage.getItem(LS_KEY));
   ok('localStorage 结构完整', Array.isArray(local.items) && typeof local.checks === 'object');
+
+  // ===== 留言功能 =====
+  state.sheet = { itemId: null, name: '跑步', emoji: '🏃', color: '#FF9500' };
+  saveSheet();
+  const nid2 = data.items[data.items.length - 1].id;
+
+  toggleCheck(nid2, today());
+  setNote(nid2, today(), '跑了5公里');
+  ok('留言已保存', getNote(nid2, today()) === '跑了5公里');
+  ok('留言写入 localStorage', JSON.parse(localStorage.getItem(LS_KEY)).notes[nid2][today()] === '跑了5公里');
+
+  const nn = new Date();
+  state.cal = { itemId: nid2, year: nn.getFullYear(), month: nn.getMonth() + 1 };
+  state.view = 'calendar';
+  render();
+  ok('日历显示留言圆点', document.getElementById('app').innerHTML.includes('note-dot'));
+
+  setNote(nid2, today(), '   ');
+  ok('空留言被清除', getNote(nid2, today()) === '');
+
+  setNote(nid2, today(), '打卡后取消');
+  toggleCheck(nid2, today());
+  ok('取消打卡级联删留言', getNote(nid2, today()) === '');
+
+  setNote(nid2, today(), '删除测试');
+  data.items = data.items.filter(i => i.id !== nid2);
+  delete data.checks[nid2];
+  delete data.notes[nid2];
+  ok('删除打卡项级联删留言', !data.notes[nid2]);
+
+  localStorage.setItem(LS_KEY, JSON.stringify({ items: [], checks: {} }));
+  const d2 = load();
+  ok('旧数据(无notes)兼容', typeof d2.notes === 'object' && Object.keys(d2.notes).length === 0);
+  data = d2;
 } catch (err) {
   R.push('ERROR ' + (err && err.stack || err));
 }

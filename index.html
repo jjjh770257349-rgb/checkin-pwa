@@ -80,9 +80,10 @@ input { font:inherit; touch-action:manipulation; }
 .cal-week { text-align:center; font-size:12px; color:#8E8E93; padding:4px 0; }
 .cal-cell {
   aspect-ratio:1; background:#fff; border-radius:10px; font-size:14px; color:#1C1C1E;
-  display:flex; align-items:center; justify-content:center;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
   user-select:none; -webkit-user-select:none;
 }
+.note-dot { width:5px; height:5px; border-radius:50%; background:currentColor; }
 .cal-cell.on { color:#fff; }
 .cal-cell.future { color:#C7C7CC; background:#EDEDF0; pointer-events:none; }
 .cal-cell.today { box-shadow:inset 0 0 0 2px #FF6B35; }
@@ -113,6 +114,8 @@ input { font:inherit; touch-action:manipulation; }
 .color-row { display:flex; gap:12px; flex-wrap:wrap; }
 .color-dot { width:34px; height:34px; border-radius:50%; border:2px solid #fff; }
 .color-dot.sel { box-shadow:0 0 0 2px #1C1C1E; }
+.note-area { height:90px; padding:10px 12px; resize:none; }
+.note-uncheck { display:block; margin:14px auto 0; color:#FF3B30; font-size:14px; padding:6px 14px; background:#FFEBEA; border-radius:8px; }
 .sheet-btns { display:flex; gap:12px; margin-top:22px; }
 .sheet-cancel { flex:1; height:48px; background:#F5F5F7; color:#1C1C1E; border-radius:12px; font-size:16px; }
 .sheet-save { flex:1; height:48px; background:#FF6B35; color:#fff; border-radius:12px; font-size:16px; font-weight:600; }
@@ -146,18 +149,19 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + 
 function load() {
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (!raw) return { items: [], checks: {} };
+    if (!raw) return { items: [], checks: {}, notes: {} };
     const d = JSON.parse(raw);
-    if (!d || typeof d !== 'object') return { items: [], checks: {} };
+    if (!d || typeof d !== 'object') return { items: [], checks: {}, notes: {} };
     return {
       items: Array.isArray(d.items) ? d.items : [],
-      checks: d.checks && typeof d.checks === 'object' ? d.checks : {}
+      checks: d.checks && typeof d.checks === 'object' ? d.checks : {},
+      notes: d.notes && typeof d.notes === 'object' ? d.notes : {}
     };
-  } catch { return { items: [], checks: {} }; }
+  } catch { return { items: [], checks: {}, notes: {} }; }
 }
 
 let data = load();
-const state = { view: 'home', editing: false, cal: null, sheet: null };
+const state = { view: 'home', editing: false, cal: null, sheet: null, note: null };
 
 function save() { localStorage.setItem(LS_KEY, JSON.stringify(data)); }
 
@@ -172,8 +176,41 @@ function streak(rec) {
 function toggleCheck(itemId, date) {
   if (date > today()) return;
   const rec = data.checks[itemId] || (data.checks[itemId] = {});
-  if (rec[date]) delete rec[date]; else rec[date] = 1;
+  if (rec[date]) {
+    delete rec[date];
+    deleteNote(itemId, date);
+  } else {
+    rec[date] = 1;
+  }
   save();
+}
+
+function getNote(itemId, date) {
+  const nt = data.notes[itemId];
+  return nt ? nt[date] || '' : '';
+}
+
+function setNote(itemId, date, text) {
+  const t = text.trim();
+  const nt = data.notes[itemId] || (data.notes[itemId] = {});
+  if (t) {
+    nt[date] = t;
+  } else {
+    delete nt[date];
+    if (!Object.keys(nt).length) delete data.notes[itemId];
+  }
+  save();
+}
+
+function deleteNote(itemId, date) {
+  const nt = data.notes[itemId];
+  if (!nt) return;
+  delete nt[date];
+  if (!Object.keys(nt).length) delete data.notes[itemId];
+}
+
+function openNoteSheet(itemId, date) {
+  state.note = { itemId, date, text: getNote(itemId, date) };
 }
 
 function itemCard(it) {
@@ -231,8 +268,9 @@ function renderCal() {
     const ds = year + '-' + pad(month) + '-' + pad(d);
     const done = rec[ds];
     const future = ds > t;
+    const hasNote = !!getNote(it.id, ds);
     cells += `<button class="cal-cell ${done ? 'on' : ''} ${future ? 'future' : ''} ${ds === t ? 'today' : ''}"
-      data-action="cal-day" data-date="${ds}" style="${done ? 'background:' + it.color : ''}">${d}</button>`;
+      data-action="cal-day" data-date="${ds}" style="${done ? 'background:' + it.color : ''}">${d}${hasNote ? '<span class="note-dot"></span>' : ''}</button>`;
   }
   return `<header class="topbar">
       <button class="back" data-action="cal-back">‹</button>
@@ -280,6 +318,28 @@ function renderSheet() {
   </div>`;
 }
 
+function renderNote() {
+  const n = state.note;
+  if (!n) return '';
+  const it = data.items.find((i) => i.id === n.itemId);
+  if (!it) return '';
+  const isChecked = (data.checks[n.itemId] || {})[n.date];
+  const [y, m, d] = n.date.split('-');
+  const yearPart = +y === new Date().getFullYear() ? '' : y + '年';
+  return `<div class="sheet-mask" data-action="note-close">
+    <div class="sheet" data-action="none">
+      <div class="sheet-title">${it.emoji} ${esc(it.name)} · ${yearPart}${+m}月${+d}日</div>
+      <label class="sheet-label">当日留言（可选）</label>
+      <textarea class="sheet-input note-area" data-field="note" maxlength="200" placeholder="写点什么吧…">${esc(n.text)}</textarea>
+      ${isChecked ? `<button class="note-uncheck" data-action="note-uncheck">取消打卡</button>` : ''}
+      <div class="sheet-btns">
+        <button class="sheet-cancel" data-action="note-close">跳过</button>
+        <button class="sheet-save" data-action="note-save">保存</button>
+      </div>
+    </div>
+  </div>`;
+}
+
 function renderHint() {
   if (sessionStorage.getItem('hintClosed')) return '';
   if (!window.matchMedia('(display-mode: browser)').matches) return '';
@@ -288,7 +348,7 @@ function renderHint() {
 
 function render() {
   const body = state.view === 'calendar' ? renderCal() : renderHome();
-  document.getElementById('app').innerHTML = body + renderSheet() + renderHint();
+  document.getElementById('app').innerHTML = body + renderSheet() + renderNote() + renderHint();
 }
 
 function updateSheetVisuals() {
@@ -321,7 +381,11 @@ document.addEventListener('click', (e) => {
   switch (a) {
     case 'edit': state.editing = !state.editing; render(); break;
     case 'add': state.sheet = { itemId: null, name: '', emoji: '⭐', color: PALETTE[0] }; render(); break;
-    case 'toggle-today': toggleCheck(id, today()); render(); break;
+    case 'toggle-today':
+      toggleCheck(id, today());
+      if ((data.checks[id] || {})[today()]) openNoteSheet(id, today());
+      render();
+      break;
     case 'open-cal':
       if (!state.editing) {
         const n = new Date();
@@ -340,6 +404,7 @@ document.addEventListener('click', (e) => {
       if (it && confirm(`确定删除「${it.name}」？打卡记录会一并删除。`)) {
         data.items = data.items.filter((i) => i.id !== id);
         delete data.checks[id];
+        delete data.notes[id];
         save(); render();
       }
       break;
@@ -348,11 +413,33 @@ document.addEventListener('click', (e) => {
     case 'cal-prev': if (--state.cal.month < 1) { state.cal.month = 12; state.cal.year--; } render(); break;
     case 'cal-next': if (++state.cal.month > 12) { state.cal.month = 1; state.cal.year++; } render(); break;
     case 'cal-today': { const n = new Date(); state.cal.year = n.getFullYear(); state.cal.month = n.getMonth() + 1; render(); break; }
-    case 'cal-day': toggleCheck(state.cal.itemId, el.dataset.date); render(); break;
+    case 'cal-day': {
+      const itemId = state.cal.itemId;
+      const date = el.dataset.date;
+      if ((data.checks[itemId] || {})[date]) {
+        openNoteSheet(itemId, date);
+      } else {
+        toggleCheck(itemId, date);
+        if ((data.checks[itemId] || {})[date]) openNoteSheet(itemId, date);
+      }
+      render();
+      break;
+    }
     case 'pick-emoji': state.sheet.emoji = el.dataset.emoji; updateSheetVisuals(); break;
     case 'pick-color': state.sheet.color = el.dataset.color; updateSheetVisuals(); break;
     case 'sheet-save': saveSheet(); break;
     case 'sheet-cancel': state.sheet = null; render(); break;
+    case 'note-close': state.note = null; render(); break;
+    case 'note-save':
+      setNote(state.note.itemId, state.note.date, state.note.text);
+      state.note = null;
+      render();
+      break;
+    case 'note-uncheck':
+      toggleCheck(state.note.itemId, state.note.date);
+      state.note = null;
+      render();
+      break;
     case 'hint-close':
       const h = document.querySelector('.hint');
       if (h) h.remove();
@@ -363,12 +450,14 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('input', (e) => {
   const el = e.target.closest('[data-field]');
-  if (!el || !state.sheet) return;
-  if (el.dataset.field === 'name') {
+  if (!el) return;
+  if (el.dataset.field === 'name' && state.sheet) {
     state.sheet.name = el.value;
-  } else if (el.dataset.field === 'custom-emoji') {
+  } else if (el.dataset.field === 'custom-emoji' && state.sheet) {
     const ch = Array.from(el.value)[0];
     if (ch) { state.sheet.emoji = ch; updateSheetVisuals(); }
+  } else if (el.dataset.field === 'note' && state.note) {
+    state.note.text = el.value;
   }
 });
 
