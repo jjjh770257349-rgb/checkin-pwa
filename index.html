@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>每日打卡</title>
+<meta name="theme-color" content="#FF6B35">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="每日打卡">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="./icons/icon-180.png">
+<link rel="manifest" href="./manifest.webmanifest">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+body {
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:#F5F5F7; color:#1C1C1E; max-width:480px; margin:0 auto;
+  display:flex; flex-direction:column; min-height:100vh; min-height:100dvh;
+}
+button { font:inherit; border:none; background:none; cursor:pointer; touch-action:manipulation; }
+input { font:inherit; touch-action:manipulation; }
+
+/* 顶栏 */
+.topbar {
+  position:sticky; top:0; z-index:10; background:#fff;
+  display:flex; align-items:center; justify-content:space-between;
+  padding:14px 16px; padding-top:calc(14px + env(safe-area-inset-top));
+  border-bottom:1px solid #EFEFF4;
+}
+.date { font-size:17px; font-weight:600; }
+.edit-toggle { color:#FF6B35; font-size:15px; padding:4px 8px; }
+.back { font-size:26px; color:#FF6B35; width:48px; text-align:left; line-height:1; }
+.cal-title { font-size:17px; font-weight:600; flex:1; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.topbar-spacer { width:48px; }
+
+/* 内容区 */
+.content { padding:16px; flex:1; display:flex; flex-direction:column; }
+.empty { margin:auto; display:flex; flex-direction:column; align-items:center; gap:8px; color:#8E8E93; text-align:center; }
+.empty-icon { font-size:48px; }
+.empty-sub { font-size:13px; color:#C7C7CC; }
+
+/* 打卡卡片 */
+.card {
+  display:flex; align-items:center; gap:12px; background:#fff; border-radius:16px;
+  padding:14px; margin-bottom:12px; box-shadow:0 1px 3px rgba(0,0,0,.04);
+  user-select:none; -webkit-user-select:none;
+}
+.emoji { width:46px; height:46px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:24px; flex-shrink:0; }
+.card-info { flex:1; min-width:0; }
+.card-name { font-size:17px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.streak { margin-top:3px; font-size:12px; color:#FF6B35; }
+.check-btn {
+  width:40px; height:40px; border-radius:50%; border:2px solid #D1D1D6;
+  background:#fff; color:#C7C7CC; font-size:20px; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center;
+}
+.check-btn.on { color:#fff; }
+.card-actions { display:flex; gap:8px; flex-shrink:0; }
+.mini-btn { font-size:14px; padding:6px 12px; border-radius:8px; color:#FF6B35; background:#FFF1E8; }
+.mini-btn.danger { color:#FF3B30; background:#FFEBEA; }
+
+/* 底部添加按钮 */
+.foot { padding:12px 16px; padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
+.add-btn {
+  width:100%; height:52px; background:#FF6B35; color:#fff; font-size:17px; font-weight:600;
+  border-radius:14px; box-shadow:0 4px 12px rgba(255,107,53,.35);
+}
+
+/* 日历 */
+.cal-nav {
+  display:flex; align-items:center; justify-content:space-between;
+  background:#fff; border-radius:12px; padding:8px 14px; margin-bottom:8px;
+}
+.cal-nav button { color:#FF6B35; font-size:20px; width:36px; }
+.cal-nav .today-btn { font-size:14px; width:auto; background:#FFF1E8; border-radius:999px; padding:4px 12px; }
+.cal-month { font-weight:600; font-size:15px; }
+.cal-stats { text-align:center; color:#8E8E93; font-size:13px; margin:8px 0 14px; }
+.cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; }
+.cal-week { text-align:center; font-size:12px; color:#8E8E93; padding:4px 0; }
+.cal-cell {
+  aspect-ratio:1; background:#fff; border-radius:10px; font-size:14px; color:#1C1C1E;
+  display:flex; align-items:center; justify-content:center;
+  user-select:none; -webkit-user-select:none;
+}
+.cal-cell.on { color:#fff; }
+.cal-cell.future { color:#C7C7CC; background:#EDEDF0; pointer-events:none; }
+.cal-cell.today { box-shadow:inset 0 0 0 2px #FF6B35; }
+.cal-tip { text-align:center; color:#8E8E93; font-size:12px; margin-top:14px; }
+
+/* 底部弹层表单 */
+.sheet-mask {
+  position:fixed; inset:0; background:rgba(0,0,0,.4); z-index:50;
+  display:flex; align-items:flex-end; justify-content:center;
+}
+.sheet {
+  width:100%; max-width:480px; background:#fff; border-radius:20px 20px 0 0;
+  padding:20px 20px calc(16px + env(safe-area-inset-bottom)); max-height:85dvh; overflow-y:auto;
+}
+.sheet-title { font-size:17px; font-weight:700; text-align:center; margin-bottom:4px; }
+.sheet-label { display:block; font-size:13px; color:#8E8E93; margin:14px 0 8px; }
+.sheet-input {
+  width:100%; height:44px; border:1px solid #E5E5EA; background:#F5F5F7;
+  border-radius:10px; padding:0 12px; font-size:16px; color:#1C1C1E; outline:none;
+}
+.sheet-input:focus { border-color:#FF6B35; }
+.emoji-grid { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
+.emoji-cell {
+  aspect-ratio:1; background:#F5F5F7; border-radius:10px; font-size:22px;
+  display:flex; align-items:center; justify-content:center; border:2px solid transparent;
+}
+.emoji-cell.sel { border-color:#FF6B35; background:#FFF1E8; }
+.color-row { display:flex; gap:12px; flex-wrap:wrap; }
+.color-dot { width:34px; height:34px; border-radius:50%; border:2px solid #fff; }
+.color-dot.sel { box-shadow:0 0 0 2px #1C1C1E; }
+.sheet-btns { display:flex; gap:12px; margin-top:22px; }
+.sheet-cancel { flex:1; height:48px; background:#F5F5F7; color:#1C1C1E; border-radius:12px; font-size:16px; }
+.sheet-save { flex:1; height:48px; background:#FF6B35; color:#fff; border-radius:12px; font-size:16px; font-weight:600; }
+
+/* 安装提示 */
+.hint {
+  position:fixed; top:calc(10px + env(safe-area-inset-top)); left:50%; transform:translateX(-50%);
+  width:calc(100% - 32px); max-width:448px; z-index:100;
+  background:#FFF3EB; color:#C2410C; border:1px solid #FFD8C2; border-radius:12px;
+  padding:10px 14px; font-size:13px; display:flex; align-items:center; justify-content:space-between; gap:10px;
+}
+.hint button { color:#C2410C; font-size:18px; padding:0 4px; flex-shrink:0; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+'use strict';
+
+const LS_KEY = 'checkin.v1';
+const PALETTE = ['#FF6B35','#FF9500','#FFCC00','#34C759','#00C7BE','#007AFF','#5856D6','#FF2D55'];
+const EMOJIS = ['⭐','💧','🏃','📚','😴','🧘','💊','🍎','✍️','🎸','🚭','🌅','🧹','💰','💪','🥗','☀️','🚶','🎯','🧠','🦷','📵','🌙','☕'];
+const WEEK = ['一','二','三','四','五','六','日'];
+
+const pad = (n) => String(n).padStart(2, '0');
+const fmt = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => fmt(new Date());
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+
+function load() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return { items: [], checks: {} };
+    const d = JSON.parse(raw);
+    if (!d || typeof d !== 'object') return { items: [], checks: {} };
+    return {
+      items: Array.isArray(d.items) ? d.items : [],
+      checks: d.checks && typeof d.checks === 'object' ? d.checks : {}
+    };
+  } catch { return { items: [], checks: {} }; }
+}
+
+let data = load();
+const state = { view: 'home', editing: false, cal: null, sheet: null };
+
+function save() { localStorage.setItem(LS_KEY, JSON.stringify(data)); }
+
+function streak(rec) {
+  const d = new Date();
+  if (!rec[fmt(d)]) d.setDate(d.getDate() - 1);
+  let n = 0;
+  while (rec[fmt(d)]) { n++; d.setDate(d.getDate() - 1); }
+  return n;
+}
+
+function toggleCheck(itemId, date) {
+  if (date > today()) return;
+  const rec = data.checks[itemId] || (data.checks[itemId] = {});
+  if (rec[date]) delete rec[date]; else rec[date] = 1;
+  save();
+}
+
+function itemCard(it) {
+  const done = (data.checks[it.id] || {})[today()];
+  const s = streak(data.checks[it.id] || {});
+  const right = state.editing
+    ? `<div class="card-actions">
+         <button class="mini-btn" data-action="edit-item" data-id="${it.id}">编辑</button>
+         <button class="mini-btn danger" data-action="del-item" data-id="${it.id}">删除</button>
+       </div>`
+    : `<button class="check-btn ${done ? 'on' : ''}" data-action="toggle-today" data-id="${it.id}"
+         style="${done ? 'background:' + it.color + ';border-color:' + it.color : ''}">✓</button>`;
+  return `<div class="card" data-action="open-cal" data-id="${it.id}">
+    <div class="emoji" style="background:${it.color}26">${it.emoji}</div>
+    <div class="card-info">
+      <div class="card-name">${esc(it.name)}</div>
+      <div class="streak">🔥 连续 ${s} 天</div>
+    </div>
+    ${right}
+  </div>`;
+}
+
+function renderHome() {
+  return `<header class="topbar">
+      <div class="date">${(function(){ const d = new Date(); return (d.getMonth()+1) + '月' + d.getDate() + '日 周' + WEEK[(d.getDay()+6)%7]; })()}</div>
+      <button class="edit-toggle" data-action="edit">${state.editing ? '完成' : '编辑'}</button>
+    </header>
+    <main class="content">
+      ${data.items.length
+        ? data.items.map(itemCard).join('')
+        : `<div class="empty">
+             <div class="empty-icon">🎯</div>
+             <div>还没有打卡项</div>
+             <div class="empty-sub">点下方按钮创建第一个吧</div>
+           </div>`}
+    </main>
+    <footer class="foot">
+      <button class="add-btn" data-action="add">＋ 添加打卡项</button>
+    </footer>`;
+}
+
+function renderCal() {
+  const it = data.items.find((i) => i.id === state.cal.itemId);
+  if (!it) return renderHome();
+  const rec = data.checks[it.id] || {};
+  const total = Object.keys(rec).length;
+  const s = streak(rec);
+  const { year, month } = state.cal;
+  const offset = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+  const days = new Date(year, month, 0).getDate();
+  const t = today();
+  let cells = '';
+  for (let i = 0; i < offset; i++) cells += '<div></div>';
+  for (let d = 1; d <= days; d++) {
+    const ds = year + '-' + pad(month) + '-' + pad(d);
+    const done = rec[ds];
+    const future = ds > t;
+    cells += `<button class="cal-cell ${done ? 'on' : ''} ${future ? 'future' : ''} ${ds === t ? 'today' : ''}"
+      data-action="cal-day" data-date="${ds}" style="${done ? 'background:' + it.color : ''}">${d}</button>`;
+  }
+  return `<header class="topbar">
+      <button class="back" data-action="cal-back">‹</button>
+      <div class="cal-title">${it.emoji} ${esc(it.name)}</div>
+      <div class="topbar-spacer"></div>
+    </header>
+    <main class="content">
+      <div class="cal-nav">
+        <button data-action="cal-prev">‹</button>
+        <div class="cal-month">${year}年${month}月</div>
+        <button data-action="cal-next">›</button>
+        <button class="today-btn" data-action="cal-today">今天</button>
+      </div>
+      <div class="cal-stats">累计 ${total} 次 · 🔥 连续 ${s} 天</div>
+      <div class="cal-grid">
+        ${WEEK.map((w) => `<div class="cal-week">${w}</div>`).join('')}
+        ${cells}
+      </div>
+      <div class="cal-tip">点击日期可补卡或取消（未来日期不可操作）</div>
+    </main>`;
+}
+
+function renderSheet() {
+  const s = state.sheet;
+  if (!s) return '';
+  return `<div class="sheet-mask" data-action="sheet-cancel">
+    <div class="sheet" data-action="none">
+      <div class="sheet-title">${s.itemId ? '编辑打卡项' : '添加打卡项'}</div>
+      <label class="sheet-label">名称</label>
+      <input class="sheet-input" data-field="name" maxlength="10" placeholder="例如：喝水、跑步、早睡" value="${esc(s.name)}" autocomplete="off">
+      <label class="sheet-label">图标</label>
+      <div class="emoji-grid">
+        ${EMOJIS.map((e) => `<button class="emoji-cell ${s.emoji === e ? 'sel' : ''}" data-action="pick-emoji" data-emoji="${e}">${e}</button>`).join('')}
+      </div>
+      <input class="sheet-input" data-field="custom-emoji" maxlength="2" placeholder="或输入自定义表情" autocomplete="off">
+      <label class="sheet-label">颜色</label>
+      <div class="color-row">
+        ${PALETTE.map((c) => `<button class="color-dot ${s.color === c ? 'sel' : ''}" data-action="pick-color" data-color="${c}" style="background:${c}"></button>`).join('')}
+      </div>
+      <div class="sheet-btns">
+        <button class="sheet-cancel" data-action="sheet-cancel">取消</button>
+        <button class="sheet-save" data-action="sheet-save">保存</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function renderHint() {
+  if (sessionStorage.getItem('hintClosed')) return '';
+  if (!window.matchMedia('(display-mode: browser)').matches) return '';
+  return `<div class="hint"><span>提示：点浏览器菜单 →「添加到主屏幕」，可像 App 一样使用</span><button data-action="hint-close">×</button></div>`;
+}
+
+function render() {
+  const body = state.view === 'calendar' ? renderCal() : renderHome();
+  document.getElementById('app').innerHTML = body + renderSheet() + renderHint();
+}
+
+function updateSheetVisuals() {
+  const s = state.sheet;
+  if (!s) return;
+  document.querySelectorAll('.emoji-cell').forEach((b) => b.classList.toggle('sel', b.dataset.emoji === s.emoji));
+  document.querySelectorAll('.color-dot').forEach((b) => b.classList.toggle('sel', b.dataset.color === s.color));
+}
+
+function saveSheet() {
+  const s = state.sheet;
+  const name = s.name.trim();
+  if (!name) { alert('请输入名称'); return; }
+  if (s.itemId) {
+    const it = data.items.find((i) => i.id === s.itemId);
+    if (it) { it.name = name; it.emoji = s.emoji; it.color = s.color; }
+  } else {
+    data.items.push({ id: uid(), name: name, emoji: s.emoji, color: s.color });
+  }
+  save();
+  state.sheet = null;
+  render();
+}
+
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-action]');
+  if (!el || el.dataset.action === 'none') return;
+  const a = el.dataset.action;
+  const id = el.dataset.id;
+  switch (a) {
+    case 'edit': state.editing = !state.editing; render(); break;
+    case 'add': state.sheet = { itemId: null, name: '', emoji: '⭐', color: PALETTE[0] }; render(); break;
+    case 'toggle-today': toggleCheck(id, today()); render(); break;
+    case 'open-cal':
+      if (!state.editing) {
+        const n = new Date();
+        state.cal = { itemId: id, year: n.getFullYear(), month: n.getMonth() + 1 };
+        state.view = 'calendar';
+        render();
+      }
+      break;
+    case 'edit-item': {
+      const it = data.items.find((i) => i.id === id);
+      if (it) { state.sheet = { itemId: id, name: it.name, emoji: it.emoji, color: it.color }; render(); }
+      break;
+    }
+    case 'del-item': {
+      const it = data.items.find((i) => i.id === id);
+      if (it && confirm(`确定删除「${it.name}」？打卡记录会一并删除。`)) {
+        data.items = data.items.filter((i) => i.id !== id);
+        delete data.checks[id];
+        save(); render();
+      }
+      break;
+    }
+    case 'cal-back': state.view = 'home'; state.cal = null; render(); break;
+    case 'cal-prev': if (--state.cal.month < 1) { state.cal.month = 12; state.cal.year--; } render(); break;
+    case 'cal-next': if (++state.cal.month > 12) { state.cal.month = 1; state.cal.year++; } render(); break;
+    case 'cal-today': { const n = new Date(); state.cal.year = n.getFullYear(); state.cal.month = n.getMonth() + 1; render(); break; }
+    case 'cal-day': toggleCheck(state.cal.itemId, el.dataset.date); render(); break;
+    case 'pick-emoji': state.sheet.emoji = el.dataset.emoji; updateSheetVisuals(); break;
+    case 'pick-color': state.sheet.color = el.dataset.color; updateSheetVisuals(); break;
+    case 'sheet-save': saveSheet(); break;
+    case 'sheet-cancel': state.sheet = null; render(); break;
+    case 'hint-close':
+      const h = document.querySelector('.hint');
+      if (h) h.remove();
+      sessionStorage.setItem('hintClosed', '1');
+      break;
+  }
+});
+
+document.addEventListener('input', (e) => {
+  const el = e.target.closest('[data-field]');
+  if (!el || !state.sheet) return;
+  if (el.dataset.field === 'name') {
+    state.sheet.name = el.value;
+  } else if (el.dataset.field === 'custom-emoji') {
+    const ch = Array.from(el.value)[0];
+    if (ch) { state.sheet.emoji = ch; updateSheetVisuals(); }
+  }
+});
+
+render();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('./sw.js').catch(() => {}); });
+}
+if (navigator.storage && navigator.storage.persist) {
+  navigator.storage.persist().catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+</script>
+</body>
+</html>
